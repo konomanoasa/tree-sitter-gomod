@@ -1,0 +1,505 @@
+==================
+Exclusions keep their own path and version
+==================
+exclude (
+  a v1
+)
+---
+
+(go_mod
+  (exclude_directive
+    spec: (exclude_spec
+      path: (module_path
+        (identifier
+          (identifier_text)))
+      version: (version
+        (identifier
+          (identifier_text))))))
+
+==================
+Replacement paths keep their role on each side of the arrow
+==================
+replace (
+  a => ../a
+  b v1 => c v1.1
+)
+---
+
+(go_mod
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      new_path: (file_path
+        (identifier
+          (identifier_text))))
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      new_path: (module_path
+        (identifier
+          (identifier_text)))
+      new_version: (version
+        (identifier
+          (identifier_text))))))
+
+==================
+A missing replacement ends at the comment and the next module still needs a version
+==================
+replace a => // missing
+replace b => example.com/c
+---
+
+(go_mod
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_replacement)))))
+  (comment
+    (comment_text))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      new_path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (incomplete_syntax
+          (missing_version))))))
+
+==================
+A quoted directory retains the escape spelling that identifies it
+==================
+replace a => "\x2e/foo"
+---
+
+(go_mod
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      new_path: (file_path
+        (interpreted_string
+          (numeric_escape
+            digits: (escape_digits))
+          (string_text))))))
+
+==================
+A version and an interval remain separate retractions
+==================
+retract (
+ v1
+ [v2,v3]
+)
+---
+
+(go_mod
+  (retract_directive
+    spec: (retract_spec
+      version: (version
+        (identifier
+          (identifier_text))))
+    spec: (retract_spec
+      interval: (version_interval
+        low: (version
+          (identifier
+            (identifier_text)))
+        high: (version
+          (identifier
+            (identifier_text)))))))
+
+==================
+Missing interval pieces retain the other endpoint and the following line
+==================
+retract [v1,]
+retract [,v2
+---
+
+(go_mod
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        low: (version
+          (identifier
+            (identifier_text)))
+        issue: (syntax_issue
+          (invalid_syntax
+            (missing_high))))))
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        issue: (syntax_issue
+          (invalid_syntax
+            (missing_low)))
+        high: (version
+          (identifier
+            (identifier_text)))
+        issue: (syntax_issue
+          (incomplete_syntax
+            (missing_bracket)))))))
+
+==================
+Delimiters that EOF may still turn into endpoints leave the missing pieces incomplete
+==================
+retract []
+retract []
+---
+
+(go_mod
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        issue: (syntax_issue
+          (invalid_syntax
+            (missing_low)))
+        issue: (syntax_issue
+          (invalid_syntax
+            (missing_comma)))
+        issue: (syntax_issue
+          (invalid_syntax
+            (missing_high))))))
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        issue: (syntax_issue
+          (incomplete_syntax
+            (missing_low)))
+        issue: (syntax_issue
+          (incomplete_syntax
+            (missing_comma)))
+        issue: (syntax_issue
+          (incomplete_syntax
+            (missing_high)))))))
+
+==================
+The first arrow is the module path and the second is the separator
+:cst
+==================
+replace => => ./local
+---
+
+0:0  - 0:21   go_mod
+0:0  - 0:21     replace_directive
+0:0  - 0:7        "replace"
+0:8  - 0:21       spec: replace_spec
+0:8  - 0:10         old_path: module_path
+0:8  - 0:10           identifier
+0:8  - 0:10             identifier_text `=>`
+0:11 - 0:13         "=>"
+0:14 - 0:21         new_path: file_path
+0:14 - 0:21           identifier
+0:14 - 0:21             identifier_text `./local`
+
+==================
+Only a separator on the same line can follow the optional source version
+==================
+replace (
+  => ./a
+  => "v1.0.0"=> ../b
+  => v1.0.0 => c v1.2.0
+)
+---
+
+(go_mod
+  (replace_directive
+    spec: (replace_spec
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_module_path)))
+      new_path: (file_path
+        (identifier
+          (identifier_text))))
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (interpreted_string
+          (string_text)))
+      new_path: (file_path
+        (identifier
+          (identifier_text))))
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      new_path: (module_path
+        (identifier
+          (identifier_text)))
+      new_version: (version
+        (identifier
+          (identifier_text))))))
+
+==================
+A drive path at EOF can still become the source version
+==================
+replace => v:src
+---
+
+(go_mod
+  (replace_directive
+    spec: (replace_spec
+      issue: (syntax_issue
+        (incomplete_syntax
+          (missing_module_path)))
+      new_path: (file_path
+        (identifier
+          (identifier_text))))))
+
+==================
+An arrow that EOF may still join to an old path leaves the path incomplete
+==================
+replace =>
+replace =>
+---
+
+(go_mod
+  (replace_directive
+    spec: (replace_spec
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_module_path)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_replacement)))))
+  (replace_directive
+    spec: (replace_spec
+      issue: (syntax_issue
+        (incomplete_syntax
+          (missing_module_path)))
+      issue: (syntax_issue
+        (incomplete_syntax
+          (missing_replacement))))))
+
+
+==================
+A drive prefix denotes a file and a comment can start immediately after an arrow
+==================
+replace a => C:foo
+replace b v1 =>// path
+replace c v2 =
+---
+
+(go_mod
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      new_path: (file_path
+        (identifier
+          (identifier_text)))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_replacement)))))
+  (comment
+    (comment_text))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (incomplete_syntax
+          (invalid_arrow))))))
+
+
+==================
+A joined arrow retains the target and reports the missing space
+==================
+replace a =>"../b"
+replace a v1 =>b v2
+replace "a"=> ../b
+---
+
+(go_mod
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_space)))
+      new_path: (file_path
+        (interpreted_string
+          (string_text)))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_space)))
+      new_path: (module_path
+        (identifier
+          (identifier_text)))
+      new_version: (version
+        (identifier
+          (identifier_text)))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (interpreted_string
+          (string_text)))
+      new_path: (file_path
+        (identifier
+          (identifier_text))))))
+
+==================
+Interval punctuation followed by its own delimiter is an endpoint
+:cst
+==================
+retract [, , ] ]
+---
+
+0:0  - 0:16   go_mod
+0:0  - 0:16     retract_directive
+0:0  - 0:7        "retract"
+0:8  - 0:16       spec: retract_spec
+0:8  - 0:16         interval: version_interval
+0:8  - 0:9            "["
+0:9  - 0:10           low: version
+0:9  - 0:10             identifier
+0:9  - 0:10               identifier_text `,`
+0:11 - 0:12           ","
+0:13 - 0:14           high: version
+0:13 - 0:14             identifier
+0:13 - 0:14               identifier_text `]`
+0:15 - 0:16           "]"
+
+==================
+Misplaced block openers leave the preceding paths and the next directive intact
+==================
+exclude a( // note
+replace b (
+replace c => ()
+replace d => e (
+module m
+---
+
+(go_mod
+  (exclude_directive
+    spec: (exclude_spec
+      path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))))
+  (comment
+    (comment_text))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      new_path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))))
+  (module_directive
+    path: (module_path
+      (identifier
+        (identifier_text)))))
+
+==================
+A misplaced block opener ends an interval without supplying an endpoint
+==================
+retract [( // low
+retract [v1,(
+retract [(,(]
+---
+
+(go_mod
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        issue: (syntax_issue
+          (invalid_syntax
+            (unexpected_argument
+              (identifier
+                (identifier_text))))))))
+  (comment
+    (comment_text))
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        low: (version
+          (identifier
+            (identifier_text)))
+        issue: (syntax_issue
+          (invalid_syntax
+            (unexpected_argument
+              (identifier
+                (identifier_text))))))))
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        low: (version
+          (identifier
+            (identifier_text)))
+        high: (version
+          (identifier
+            (identifier_text)))))))

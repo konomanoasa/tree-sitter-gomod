@@ -1,0 +1,156 @@
+==================
+The single line and the block own the same item structure
+==================
+require m v1.0.0
+require (
+  a "v1.1.0" // indirect
+)
+---
+
+(go_mod
+  (require_directive
+    spec: (require_spec
+      path: (module_path
+        (identifier
+          (identifier_text)))
+      version: (version
+        (identifier
+          (identifier_text)))))
+  (require_directive
+    spec: (require_spec
+      path: (module_path
+        (identifier
+          (identifier_text)))
+      version: (version
+        (interpreted_string
+          (string_text))))
+    (comment
+      (comment_text))))
+
+==================
+Empty blocks keep their actual delimiters
+:cst
+==================
+require ()
+require (
+)
+---
+
+0:0  - 2:1    go_mod
+0:0  - 0:10     require_directive
+0:0  - 0:7        "require"
+0:8  - 0:9        "("
+0:9  - 0:10       ")"
+1:0  - 2:1      require_directive
+1:0  - 1:7        "require"
+1:8  - 1:9        "("
+2:0  - 2:1        ")"
+
+==================
+An incomplete final item and an open block have different owners
+==================
+require (
+  example.com/m
+---
+
+(go_mod
+  (require_directive
+    spec: (require_spec
+      path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (incomplete_syntax
+          (missing_version))))
+    issue: (syntax_issue
+      (incomplete_syntax
+        (missing_block_close)))))
+
+==================
+A comment ends the version slot before another item with an extra argument
+==================
+require (
+  a // indirect
+  b v1 extra
+)
+---
+
+(go_mod
+  (require_directive
+    spec: (require_spec
+      path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_version))))
+    (comment
+      (comment_text))
+    spec: (require_spec
+      path: (module_path
+        (identifier
+          (identifier_text)))
+      version: (version
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text))))))))
+
+==================
+Only the misplaced opening parenthesis is invalid at the end of a requirement
+:cst
+==================
+require a (
+---
+
+0:0  - 0:11   go_mod
+0:0  - 0:11     require_directive
+0:0  - 0:7        "require"
+0:8  - 0:11       spec: require_spec
+0:8  - 0:9          path: module_path
+0:8  - 0:9            identifier
+0:8  - 0:9              identifier_text `a`
+0:10 - 0:11         issue: syntax_issue
+0:10 - 0:11           invalid_syntax
+0:10 - 0:11             unexpected_argument
+0:10 - 0:11               identifier
+0:10 - 0:11                 identifier_text `(`
+
+==================
+A parenthesis remains an argument before a version, inside quotes or in a block
+==================
+require ( v1.0.0
+require a "("
+require (
+  b (
+)
+---
+
+(go_mod
+  (require_directive
+    spec: (require_spec
+      path: (module_path
+        (identifier
+          (identifier_text)))
+      version: (version
+        (identifier
+          (identifier_text)))))
+  (require_directive
+    spec: (require_spec
+      path: (module_path
+        (identifier
+          (identifier_text)))
+      version: (version
+        (interpreted_string
+          (string_text)))))
+  (require_directive
+    spec: (require_spec
+      path: (module_path
+        (identifier
+          (identifier_text)))
+      version: (version
+        (identifier
+          (identifier_text))))))

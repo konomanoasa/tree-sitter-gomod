@@ -1,0 +1,107 @@
+==================
+Packages and ignored paths keep their roles even when spelled like keywords
+==================
+tool example.com/a/cmd/a
+ignore ./tmp
+tool (
+  module // name
+  "example.com/a"
+)
+ignore (
+  "./tmp a"
+  tool
+)
+---
+
+(go_mod
+  (tool_directive
+    spec: (tool_spec
+      path: (package_path
+        (identifier
+          (identifier_text)))))
+  (ignore_directive
+    spec: (ignore_spec
+      path: (relative_file_path
+        (identifier
+          (identifier_text)))))
+  (tool_directive
+    spec: (tool_spec
+      path: (package_path
+        (identifier
+          (identifier_text))))
+    (comment
+      (comment_text))
+    spec: (tool_spec
+      path: (package_path
+        (interpreted_string
+          (string_text)))))
+  (ignore_directive
+    spec: (ignore_spec
+      path: (relative_file_path
+        (interpreted_string
+          (string_text))))
+    spec: (ignore_spec
+      path: (relative_file_path
+        (identifier
+          (identifier_text))))))
+
+==================
+A path is required on a single line but a block can be empty
+==================
+tool
+ignore ()
+tool (
+  // empty
+)
+ignore
+---
+
+(go_mod
+  (tool_directive
+    issue: (syntax_issue
+      (invalid_syntax
+        (missing_package_path))))
+  (ignore_directive)
+  (tool_directive
+    (comment
+      (comment_text)))
+  (ignore_directive
+    issue: (syntax_issue
+      (incomplete_syntax
+        (missing_relative_file_path)))))
+
+==================
+A surplus argument belongs to its own item
+==================
+tool "a" b
+ignore (
+  ./a "./b"
+  ./c
+)
+---
+
+(go_mod
+  (tool_directive
+    spec: (tool_spec
+      path: (package_path
+        (interpreted_string
+          (string_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))))
+  (ignore_directive
+    spec: (ignore_spec
+      path: (relative_file_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (interpreted_string
+              (string_text))))))
+    spec: (ignore_spec
+      path: (relative_file_path
+        (identifier
+          (identifier_text))))))

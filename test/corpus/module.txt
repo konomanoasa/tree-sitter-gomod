@@ -1,0 +1,179 @@
+==================
+An empty file has no directives
+==================
+
+---
+
+(go_mod)
+
+==================
+A module path keeps the keyword and its spelling
+:cst
+==================
+module example.com/m
+---
+
+0:0  - 0:20   go_mod
+0:0  - 0:20     module_directive
+0:0  - 0:6        "module"
+0:7  - 0:20       path: module_path
+0:7  - 0:20         identifier
+0:7  - 0:20           identifier_text `example.com/m`
+
+==================
+A comment may immediately follow a quoted path
+==================
+module "example.com/\x6d"// note
+---
+
+(go_mod
+  (module_directive
+    path: (module_path
+      (interpreted_string
+        (string_text)
+        (numeric_escape
+          digits: (escape_digits)))))
+  (comment
+    (comment_text)))
+
+==================
+Module blocks keep comments and separate their paths
+==================
+module (
+  // name
+  m
+)
+---
+
+(go_mod
+  (module_directive
+    (comment
+      (comment_text))
+    path: (module_path
+      (identifier
+        (identifier_text)))))
+
+==================
+A missing path before a comment belongs to the directive
+==================
+module // name
+---
+
+(go_mod
+  (module_directive
+    issue: (syntax_issue
+      (invalid_syntax
+        (missing_module_path))))
+  (comment
+    (comment_text)))
+
+==================
+An invalid escape and an open quote have separate causes
+==================
+module "\q
+---
+
+(go_mod
+  (module_directive
+    path: (module_path
+      (interpreted_string
+        issue: (syntax_issue
+          (invalid_syntax
+            (invalid_escape)))
+        issue: (syntax_issue
+          (incomplete_syntax
+            (missing_quote)))))))
+
+
+==================
+An isolated comma can be the complete path
+==================
+module ,
+---
+
+(go_mod
+  (module_directive
+    path: (module_path
+      (identifier
+        (identifier_text)))))
+
+==================
+Only the unfinished keyword at the end can grow into a directive
+==================
+unknown a
+requ
+module m
+requ
+---
+
+(go_mod
+  issue: (syntax_issue
+    (invalid_syntax
+      (unknown_directive)))
+  (identifier
+    (identifier_text))
+  issue: (syntax_issue
+    (invalid_syntax
+      (unknown_directive)))
+  (module_directive
+    path: (module_path
+      (identifier
+        (identifier_text))))
+  issue: (syntax_issue
+    (incomplete_syntax
+      (unknown_directive))))
+
+
+==================
+A lone slash can start a comment at the end of the file
+==================
+/
+---
+
+(go_mod
+  issue: (syntax_issue
+    (incomplete_syntax
+      (comment_prefix))))
+
+==================
+Slash paths and completed lines do not share the same recovery
+==================
+module /
+module m/
+module "m" /
+---
+
+(go_mod
+  (module_directive
+    path: (module_path
+      (identifier
+        (identifier_text))))
+  (module_directive
+    path: (module_path
+      (identifier
+        (identifier_text))))
+  (module_directive
+    path: (module_path
+      (interpreted_string
+        (string_text))))
+  issue: (syntax_issue
+    (incomplete_syntax
+      (comment_prefix))))
+
+
+==================
+Isolated punctuation in directive position is an unknown name
+==================
+, m
+)
+---
+
+(go_mod
+  issue: (syntax_issue
+    (invalid_syntax
+      (unknown_directive)))
+  (identifier
+    (identifier_text))
+  issue: (syntax_issue
+    (invalid_syntax
+      (unknown_directive))))
