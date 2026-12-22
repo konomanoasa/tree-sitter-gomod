@@ -1,9 +1,10 @@
 # tree-sitter-gomod
 
 [![CI](https://github.com/konomanoasa/tree-sitter-gomod/actions/workflows/ci.yaml/badge.svg)](https://github.com/konomanoasa/tree-sitter-gomod/actions/workflows/ci.yaml)
-[![crates.io](https://img.shields.io/crates/v/konomanoasa-tree-sitter-gomod)](https://crates.io/crates/konomanoasa-tree-sitter-gomod)
-[![npm](https://img.shields.io/npm/v/@konomanoasa/tree-sitter-gomod)](https://www.npmjs.com/package/@konomanoasa/tree-sitter-gomod)
-[![PyPI](https://img.shields.io/pypi/v/konomanoasa-tree-sitter-gomod)](https://pypi.org/project/konomanoasa-tree-sitter-gomod/)
+[![crates.io](https://img.shields.io/crates/v/konomanoasa-tree-sitter-gomod?color=ea7233)](https://crates.io/crates/konomanoasa-tree-sitter-gomod)
+[![Go](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fpkg.go.dev%2Fv1%2Fmodule%2Fgithub.com%2Fkonomanoasa%2Ftree-sitter-gomod&query=%24.version&label=go&color=ea7233)](https://pkg.go.dev/github.com/konomanoasa/tree-sitter-gomod/bindings/go)
+[![npm](https://img.shields.io/npm/v/@konomanoasa/tree-sitter-gomod?color=ea7233)](https://www.npmjs.com/package/@konomanoasa/tree-sitter-gomod)
+[![PyPI](https://img.shields.io/pypi/v/konomanoasa-tree-sitter-gomod?color=ea7233)](https://pypi.org/project/konomanoasa-tree-sitter-gomod/)
 
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for
 Go 1.27.5 module files.
