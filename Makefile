@@ -1,5 +1,5 @@
 NAME := tree-sitter-gomod
-VERSION := 0.4.1
+VERSION := 0.5.0
 DESCRIPTION := Tree-sitter grammar for gomod.
 HOMEPAGE_URL := https://github.com/konomanoasa/tree-sitter-gomod
 
