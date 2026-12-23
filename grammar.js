@@ -10,19 +10,6 @@ const directives = [
   "replace",
   "retract",
 ];
-const faults = [
-  "invalid_encoding",
-  "invalid_character",
-  "invalid_quote",
-  "invalid_go_version",
-  "invalid_setting",
-];
-const variableFaults = [
-  "unknown_directive",
-  "invalid_arrow",
-  "invalid_escape",
-  "invalid_toolchain_name",
-];
 const missing = [
   "module_path",
   "package_path",
@@ -42,25 +29,50 @@ const missing = [
   "comma",
   "high",
   "bracket",
-];
-const problems = [
-  ["comment_prefix", "incomplete_syntax", "comment_prefix"],
-  ["omitted_space", "invalid_syntax", "missing_space"],
-  ["omitted_path", "invalid_syntax", "missing_module_path"],
-  ["unfinished_omitted_path", "incomplete_syntax", "missing_module_path"],
-  [
-    "unfinished_missing_block_close",
-    "incomplete_syntax",
-    "missing_block_close",
-  ],
-  ...faults.map((name) => [name, "invalid_syntax", name]),
-  ...[...variableFaults, ...missing.map((name) => `missing_${name}`)].flatMap(
-    (name) => [
-      [name, "invalid_syntax", name],
-      [`unfinished_${name}`, "incomplete_syntax", name],
-    ],
+].map((name) => `missing_${name}`);
+const issueTokens = [
+  "invalid_encoding",
+  "invalid_character",
+  "invalid_quote",
+  "unfinished_unknown_directive",
+  "unfinished_missing_block_close",
+  ...["invalid_escape", "invalid_toolchain_name", ...missing].flatMap(
+    (name) => [name, `unfinished_${name}`],
   ),
 ];
+const wordFaults = [
+  "unknown_directive",
+  "invalid_go_version",
+  "invalid_setting",
+  "invalid_arrow",
+  "unfinished_invalid_arrow",
+];
+const issues = [
+  ...issueTokens.map((name) => [name, finished(name), `_${name}`]),
+  ...wordFaults.map((name) => [name, finished(name), `_${name}_word`]),
+  ["unfinished_comment", "comment_prefix", "_comment_prefix"],
+  ["omitted_space", "missing_space", "_omitted_space"],
+  ["omitted_path", "missing_module_path", "_omitted_path"],
+  [
+    "unfinished_omitted_path",
+    "missing_module_path",
+    "_unfinished_omitted_path",
+  ],
+  ["quoted_directive", "unknown_directive", "_quotation"],
+  ["quoted_argument", "quoted_argument", "_quotation"],
+  ["extra", "unexpected_argument", "_stray_value"],
+  ["unfinished_extra", "unexpected_argument", "_stray_value"],
+  ...[
+    "unknown_directive",
+    "invalid_go_version",
+    "invalid_toolchain_name",
+    "invalid_setting",
+  ].map((reason) => [`isolated_${reason}`, reason, "_punctuation_word"]),
+];
+
+function finished(name) {
+  return name.replace("unfinished_", "");
+}
 
 function issue($, name) {
   return field("issue", alias($[`_${name}_issue`], $.syntax_issue));
@@ -78,50 +90,79 @@ function extra($) {
   return repeat(issue($, "extra"));
 }
 
+function lineEnd($) {
+  return optional(choice($.comment, issue($, "unfinished_comment")));
+}
+
 function block($, item) {
-  const line = choice($.comment, seq(item, optional($._comment)));
+  const line = choice($.comment, seq(item, lineEnd($)));
   const close = alias($._block_close, ")");
-  const missing = issue($, "unfinished_missing_block_close");
+  const unclosed = issue($, "unfinished_missing_block_close");
   return seq(
     alias($._block_open, "("),
     choice(
       close,
+      seq(lineEnd($), unclosed),
       seq(
-        optional($._comment),
-        choice(
-          missing,
-          seq(
-            $._newline,
-            repeat(seq(optional(line), $._newline)),
-            choice(close, seq(optional(line), missing)),
-          ),
-        ),
+        optional($.comment),
+        $._newline,
+        repeat(seq(optional(line), $._newline)),
+        choice(close, seq(optional(line), unclosed)),
       ),
     ),
   );
 }
 
-function directive($, name, item, missing, blockItem = item) {
+function directive($, name, absence, argument) {
   return seq(
     keyword($, name),
-    choice(seq(block($, blockItem), extra($)), item, problem($, missing)),
+    choice(
+      seq($._word_end, choice(argument, problem($, absence))),
+      seq($._stray_end, issue($, absence)),
+    ),
   );
 }
 
-function unquoted($, name, arg, missing) {
-  return seq(
-    keyword($, name),
-    choice(arg, $._damaged_word, issue($, "quoted"), problem($, missing)),
-    extra($),
+function blockDirective($, name, absence, item, blockItem = item) {
+  return directive(
+    $,
+    name,
+    absence,
+    choice(item, seq(block($, blockItem), extra($))),
   );
+}
+
+function unquotedDirective($, name, absence, argument) {
+  return directive(
+    $,
+    name,
+    absence,
+    seq(choice(argument, issue($, "quoted_argument")), extra($)),
+  );
+}
+
+function pieces($, faults) {
+  return repeat1(
+    choice($.identifier_text, ...faults.map((name) => issue($, name))),
+  );
+}
+
+function word($, end) {
+  return choice(
+    alias($._punctuation_word, $.identifier_text),
+    seq($._word_pieces, end),
+  );
+}
+
+function unusableWord($, name) {
+  return seq(choice($._word_pieces, issue($, name)), $._stray_end);
 }
 
 function versionPart($, name, part) {
   return choice(
     part,
-    $._damaged_word,
     problem($, `missing_${name}`),
-    issue($, "invalid_go_version"),
+    unusableWord($, "invalid_go_version"),
   );
 }
 
@@ -129,36 +170,35 @@ function versionedDirective(
   $,
   name,
   blockSpec,
-  missing = "missing_module_path",
+  absence = "missing_module_path",
 ) {
   const spec = $[`${name}_spec`];
-  return directive(
+  return blockDirective(
     $,
     name,
+    absence,
     field("spec", spec),
-    missing,
     field("spec", alias(blockSpec, spec)),
   );
 }
 
-function finalVersion($, name, inBlock) {
+function finalVersion($, name, ...misplaced) {
   return choice(
     field(name, $.version),
     problem($, "missing_version"),
-    ...(inBlock ? [] : [$._unexpected_open]),
+    ...misplaced,
   );
 }
 
-function versionedModule($, inBlock) {
+function versionedModule($, ...misplaced) {
   return seq(
     field("path", $.module_path),
-    finalVersion($, "version", inBlock),
+    finalVersion($, "version", ...misplaced),
     extra($),
   );
 }
 
-function replaceSpec($, inBlock) {
-  const misplaced = inBlock ? [] : [$._unexpected_open];
+function replaceSpec($, ...misplaced) {
   const separator = alias($._arrow, "=>");
   const arrow = choice(
     separator,
@@ -169,7 +209,7 @@ function replaceSpec($, inBlock) {
     seq(
       $._remote,
       field("new_path", $.module_path),
-      finalVersion($, "new_version", inBlock),
+      finalVersion($, "new_version", ...misplaced),
     ),
     problem($, "missing_replacement"),
     ...misplaced,
@@ -185,7 +225,7 @@ function replaceSpec($, inBlock) {
       choice(
         seq(arrow, target),
         problem($, "missing_arrow"),
-        problem($, "invalid_arrow"),
+        seq(problem($, "invalid_arrow"), $._stray_end),
         ...misplaced,
       ),
       extra($),
@@ -206,9 +246,8 @@ function retractSpec($, interval) {
   );
 }
 
-function versionInterval($, inBlock) {
+function versionInterval($, ...misplaced) {
   const comma = alias($._comma, ",");
-  const misplaced = inBlock ? [] : [$._unexpected_open];
   const lower = choice(
     seq(
       choice(field("low", $.version), issue($, "missing_low")),
@@ -240,7 +279,6 @@ export default grammar({
     $._go_dot,
     $.release_kind,
     $._release_number,
-    $._go_end,
     $.toolchain_name,
     $.godebug_key,
     $._equals,
@@ -261,8 +299,9 @@ export default grammar({
     $.comment_text,
     $.identifier_text,
     $._punctuation_word,
-    $._damaged_prefix,
+    $._word_rest,
     $._word_end,
+    $._stray_end,
     $.string_text,
     $.simple_escape,
     $.escape_prefix,
@@ -270,41 +309,57 @@ export default grammar({
     $._hex,
     $._short_unicode,
     $._long_unicode,
-    ...problems.map(([name]) => $[`_${name}`]),
+    $._comment_prefix,
+    $._omitted_space,
+    $._omitted_path,
+    $._unfinished_omitted_path,
+    ...[...issueTokens, ...wordFaults].map((name) => $[`_${name}`]),
     $._error_sentinel,
   ],
   rules: {
-    go_mod: ($) =>
-      seq(repeat(seq(optional($._line), $._newline)), optional($._line)),
+    go_mod: ($) => {
+      const line = optional(choice($.comment, $._line));
+      return seq(repeat(seq(line, $._newline)), line);
+    },
     _newline: () => /\n/,
     _line: ($) =>
       choice(
-        $._comment,
+        issue($, "unfinished_comment"),
         seq(
           choice(
             ...directives.map((name) => $[`${name}_directive`]),
-            seq(problem($, "unknown_directive"), repeat($._value)),
-            seq($._damaged_word, repeat($._value)),
+            seq(
+              choice(
+                unusableWord($, "unknown_directive"),
+                issue($, "isolated_unknown_directive"),
+                issue($, "unfinished_unknown_directive"),
+                issue($, "quoted_directive"),
+              ),
+              repeat($._stray_value),
+            ),
           ),
-          optional($._comment),
+          lineEnd($),
         ),
       ),
-    _comment: ($) => choice($.comment, issue($, "comment_prefix")),
     comment: ($) =>
       seq("//", repeat(choice($.comment_text, issue($, "invalid_encoding")))),
     module_directive: ($) =>
-      directive(
+      blockDirective(
         $,
         "module",
-        seq(field("path", $.module_path), extra($)),
         "missing_module_path",
+        seq(field("path", $.module_path), extra($)),
       ),
     go_directive: ($) =>
-      unquoted(
+      unquotedDirective(
         $,
         "go",
-        choice(field("version", $.go_version), issue($, "invalid_go_version")),
         "missing_go_version",
+        choice(
+          field("version", $.go_version),
+          unusableWord($, "invalid_go_version"),
+          issue($, "isolated_invalid_go_version"),
+        ),
       ),
     go_version: ($) => {
       const dot = alias($._go_dot, ".");
@@ -335,111 +390,102 @@ export default grammar({
         $._go_finish,
       ),
     _go_finish: ($) =>
-      choice($._go_end, $._damaged_word, issue($, "invalid_go_version")),
+      choice($._stray_end, unusableWord($, "invalid_go_version")),
     toolchain_directive: ($) =>
-      unquoted(
+      unquotedDirective(
         $,
         "toolchain",
+        "missing_toolchain_name",
         choice(
           field("name", $.toolchain_name),
+          $._damaged_name,
           problem($, "invalid_toolchain_name"),
+          issue($, "isolated_invalid_toolchain_name"),
         ),
-        "missing_toolchain_name",
       ),
     godebug_directive: ($) =>
-      directive($, "godebug", field("spec", $.godebug_spec), "missing_setting"),
+      blockDirective(
+        $,
+        "godebug",
+        "missing_setting",
+        field("spec", $.godebug_spec),
+      ),
     godebug_spec: ($) => {
       const assignment = seq(
         alias($._equals, "="),
         choice(
           field("value", $.godebug_value),
           $._empty_value,
-          $._damaged_word,
-          issue($, "invalid_setting"),
+          seq(choice($._word_pieces, issue($, "invalid_setting")), $._word_end),
         ),
       );
       return seq(
         choice(
+          assignment,
           seq(
-            field("key", $.godebug_key),
+            choice(
+              field("key", $.godebug_key),
+              $._word_pieces,
+              issue($, "invalid_setting"),
+            ),
             choice(assignment, problem($, "missing_equals")),
           ),
-          assignment,
-          seq($._damaged_text, choice(assignment, $._word_end)),
-          issue($, "quoted"),
-          issue($, "invalid_setting"),
+          issue($, "isolated_invalid_setting"),
+          issue($, "quoted_argument"),
         ),
         extra($),
       );
     },
     require_directive: ($) =>
-      versionedDirective($, "require", $._block_versioned_module),
-    require_spec: ($) => versionedModule($, false),
-    _block_versioned_module: ($) => versionedModule($, true),
+      versionedDirective($, "require", $.block_versioned_module),
+    require_spec: ($) => versionedModule($, $._unexpected_open),
+    block_versioned_module: ($) => versionedModule($),
     tool_directive: ($) =>
-      directive($, "tool", field("spec", $.tool_spec), "missing_package_path"),
+      blockDirective(
+        $,
+        "tool",
+        "missing_package_path",
+        field("spec", $.tool_spec),
+      ),
     tool_spec: ($) => seq(field("path", $.package_path), extra($)),
     package_path: ($) => $._value,
     ignore_directive: ($) =>
-      directive(
+      blockDirective(
         $,
         "ignore",
-        field("spec", $.ignore_spec),
         "missing_relative_file_path",
+        field("spec", $.ignore_spec),
       ),
     ignore_spec: ($) => seq(field("path", $.relative_file_path), extra($)),
     relative_file_path: ($) => $._value,
     exclude_directive: ($) =>
-      versionedDirective($, "exclude", $._block_versioned_module),
-    exclude_spec: ($) => versionedModule($, false),
+      versionedDirective($, "exclude", $.block_versioned_module),
+    exclude_spec: ($) => versionedModule($, $._unexpected_open),
     replace_directive: ($) =>
-      versionedDirective($, "replace", $._block_replace_spec),
-    replace_spec: ($) => replaceSpec($, false),
-    _block_replace_spec: ($) => replaceSpec($, true),
+      versionedDirective($, "replace", $.block_replace_spec),
+    replace_spec: ($) => replaceSpec($, $._unexpected_open),
+    block_replace_spec: ($) => replaceSpec($),
     retract_directive: ($) =>
-      versionedDirective(
-        $,
-        "retract",
-        $._block_retract_spec,
-        "missing_version",
-      ),
+      versionedDirective($, "retract", $.block_retract_spec, "missing_version"),
     retract_spec: ($) => retractSpec($, $.version_interval),
-    _block_retract_spec: ($) =>
-      retractSpec($, alias($._block_version_interval, $.version_interval)),
-    version_interval: ($) => versionInterval($, false),
-    _block_version_interval: ($) => versionInterval($, true),
+    block_retract_spec: ($) =>
+      retractSpec($, alias($.block_version_interval, $.version_interval)),
+    version_interval: ($) => versionInterval($, $._unexpected_open),
+    block_version_interval: ($) => versionInterval($),
     _unexpected_open: ($) => seq($._misplaced_open, issue($, "extra")),
     file_path: ($) => $._value,
     version: ($) => seq(optional($._literal_version), $._value),
     module_path: ($) => $._value,
-    _quoted_issue: ($) => alias($._quoted_outcome, $.invalid_syntax),
-    _quoted_outcome: ($) => alias($._quoted_argument, $.quoted_argument),
-    _quoted_argument: ($) => $.interpreted_string,
-    _extra_issue: ($) => alias($._extra_outcome, $.invalid_syntax),
-    _unfinished_extra_issue: ($) =>
-      alias($._extra_outcome, $.incomplete_syntax),
-    _extra_outcome: ($) => alias($._extra_argument, $.unexpected_argument),
-    _extra_argument: ($) => $._value,
+    _quotation: ($) => $.interpreted_string,
     _value: ($) => choice($.identifier, $.interpreted_string),
-    identifier: ($) =>
-      choice(
-        alias($._punctuation_word, $.identifier_text),
-        seq(repeat1($._word_piece), $._word_end),
-      ),
-    _word_piece: ($) =>
-      choice(
-        $.identifier_text,
-        issue($, "invalid_encoding"),
-        issue($, "invalid_character"),
-        issue($, "invalid_quote"),
-      ),
-    _damaged_word: ($) => seq($._damaged_text, $._word_end),
-    _damaged_text: ($) =>
-      seq(
-        optional(alias($._damaged_prefix, $.identifier_text)),
-        choice(issue($, "invalid_encoding"), issue($, "invalid_character")),
-        repeat($._word_piece),
-      ),
+    _stray_value: ($) =>
+      choice(alias($.stray_identifier, $.identifier), $.interpreted_string),
+    identifier: ($) => word($, $._word_end),
+    stray_identifier: ($) => word($, $._stray_end),
+    _word_pieces: ($) =>
+      pieces($, ["invalid_encoding", "invalid_character", "invalid_quote"]),
+    _damaged_name: ($) =>
+      seq(pieces($, ["invalid_encoding", "invalid_character"]), $._word_end),
     interpreted_string: ($) =>
       seq(
         '"',
@@ -474,11 +520,20 @@ export default grammar({
           field("digits", alias(/[0-9a-fA-F]{8}/, $.escape_digits)),
         ),
       ),
-    ...Object.fromEntries(
-      problems.flatMap(([token, outcome, reason]) => [
-        [`_${token}_outcome`, ($) => alias($[`_${token}`], $[reason])],
-        [`_${token}_issue`, ($) => alias($[`_${token}_outcome`], $[outcome])],
+    ...Object.fromEntries([
+      ...wordFaults.map((name) => [
+        `_${name}_word`,
+        ($) => seq($[`_${name}`], optional($._word_rest)),
       ]),
-    ),
+      ...issues.flatMap(([name, reason, content]) => {
+        const outcome = name.startsWith("unfinished_")
+          ? "incomplete_syntax"
+          : "invalid_syntax";
+        return [
+          [`_${name}_outcome`, ($) => alias($[content], $[reason])],
+          [`_${name}_issue`, ($) => alias($[`_${name}_outcome`], $[outcome])],
+        ];
+      }),
+    ]),
   },
 });

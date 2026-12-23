@@ -177,3 +177,40 @@ Isolated punctuation in directive position is an unknown name
   issue: (syntax_issue
     (invalid_syntax
       (unknown_directive))))
+
+==================
+A quoted directive name keeps its string and the words after it
+==================
+"module" m
+module n
+---
+
+(go_mod
+  issue: (syntax_issue
+    (invalid_syntax
+      (unknown_directive
+        (interpreted_string
+          (string_text)))))
+  (identifier
+    (identifier_text))
+  (module_directive
+    path: (module_path
+      (identifier
+        (identifier_text)))))
+
+==================
+A slash after a directive name at the end of the file can only start a comment
+:cst
+==================
+module/
+---
+
+0:0 - 0:7   go_mod
+0:0 - 0:6     module_directive
+0:0 - 0:6       "module"
+0:6 - 0:6       issue: syntax_issue
+0:6 - 0:6         invalid_syntax
+0:6 - 0:6           missing_module_path
+0:6 - 0:7     issue: syntax_issue
+0:6 - 0:7       incomplete_syntax
+0:6 - 0:7         comment_prefix `/`
