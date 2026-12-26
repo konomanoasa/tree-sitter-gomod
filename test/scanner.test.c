@@ -55,6 +55,18 @@ static void numeric_escape_leaves_the_digits_for_the_grammar(void) {
   assert(mock.offset == 4);
 }
 
+static void a_name_longer_than_every_keyword_remains_one_word(void) {
+  MockLexer mock = source(L"toolchain-toolchain x");
+  bool valid[TOKEN_COUNT] = {
+    [UNKNOWN_DIRECTIVE] = true,
+    [UNFINISHED_UNKNOWN_DIRECTIVE] = true,
+    [IDENTIFIER_TEXT] = true
+  };
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == UNKNOWN_DIRECTIVE);
+  assert(mock.end == 19 && mock.offset == 19);
+}
+
 static void a_position_without_words_never_reads_the_rest_of_the_line(void) {
   MockLexer mock = source(L"6d\\x6d\\x6d");
   bool valid[TOKEN_COUNT] = {[SPACE] = true};
@@ -107,6 +119,14 @@ static void arrow_lookahead_stops_before_the_target_or_comment(void) {
   assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
   assert(mock.lexer.result_symbol == ARROW);
   assert(mock.end == 2 && mock.offset == 3);
+  mock = source(L"=>/*x");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == ARROW);
+  assert(mock.end == 2 && mock.offset == 3);
+  mock = source(L"=>/");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == JOINED_ARROW);
+  assert(mock.end == 2 && mock.offset == 3);
 }
 
 static void leading_arrow_lookahead_never_consumes_the_source_path(void) {
@@ -116,6 +136,14 @@ static void leading_arrow_lookahead_never_consumes_the_source_path(void) {
   assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
   assert(mock.lexer.result_symbol == LITERAL_PATH);
   assert(mock.end == 0 && mock.offset == 7);
+  mock = source(L"=> ( => b");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == LITERAL_PATH);
+  assert(mock.end == 0 && mock.offset == 6);
+  mock = source(L"=> =( => b");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == OMITTED_PATH);
+  assert(mock.end == 0 && mock.offset == 4);
   mock = source(L"=>// => ./b");
   assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
   assert(mock.lexer.result_symbol == OMITTED_PATH);
@@ -126,14 +154,97 @@ static void leading_arrow_lookahead_never_consumes_the_source_path(void) {
   assert(mock.end == 0 && mock.offset == 6);
 }
 
+static void source_version_lookahead_stays_out_of_the_next_word(void) {
+  bool valid[TOKEN_COUNT] = {
+    [ARROW] = true,
+    [JOINED_ARROW] = true,
+    [LITERAL_VERSION] = true,
+    [OMITTED_VERSION] = true,
+    [UNFINISHED_OMITTED_VERSION] = true,
+    [IDENTIFIER_TEXT] = true,
+    [INVALID_ARROW] = true,
+    [UNFINISHED_INVALID_ARROW] = true
+  };
+  MockLexer mock = source(L"=>x =>y");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == LITERAL_VERSION);
+  assert(mock.end == 0 && mock.offset == 5);
+  mock = source(L"=>x// =>y");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == OMITTED_VERSION);
+  assert(mock.end == 0 && mock.offset == 4);
+  mock = source(L"= =>y");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == IDENTIFIER_TEXT);
+  assert(mock.end == 1 && mock.offset == 2);
+  mock = source(L"=>\"x y\" =>z");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == OMITTED_VERSION);
+  assert(mock.end == 0 && mock.offset == 5);
+  mock = source(L"=>x/*y =>z");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == OMITTED_VERSION);
+  assert(mock.end == 0 && mock.offset == 4);
+  mock = source(L"=x");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == IDENTIFIER_TEXT);
+  assert(mock.end == 2 && mock.offset == 2);
+  mock = source(L"=/*x");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == INVALID_ARROW);
+  assert(mock.end == 1 && mock.offset == 2);
+  mock = source(L"= y =>");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == INVALID_ARROW);
+  assert(mock.end == 1 && mock.offset == 2);
+}
+
 static void a_final_slash_can_supply_a_version_but_two_start_a_comment(void) {
-  bool valid[TOKEN_COUNT] =
-    {[MISPLACED_OPEN] = true, [LOCAL] = true, [REMOTE] = true};
+  bool valid[TOKEN_COUNT] = {
+    [STRAY_OPEN] = true,
+    [LOCAL] = true,
+    [REMOTE] = true,
+    [PUNCTUATION_WORD] = true
+  };
   MockLexer mock = source(L"( /");
   assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
-  assert(mock.lexer.result_symbol == REMOTE);
-  assert(mock.end == 0 && mock.offset == 3);
+  assert(mock.lexer.result_symbol == PUNCTUATION_WORD);
+  assert(mock.end == 1 && mock.offset == 3);
   mock = source(L"( // note");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == STRAY_OPEN);
+  assert(mock.end == 1 && mock.offset == 3);
+}
+
+static void comma_lookahead_never_consumes_the_extra_words(void) {
+  bool valid[TOKEN_COUNT] = {
+    [COMMA] = true,
+    [LATE_COMMA] = true,
+    [MISSING_COMMA] = true,
+    [UNFINISHED_MISSING_COMMA] = true,
+    [MISPLACED_OPEN] = true
+  };
+  MockLexer mock = source(L"( /\"x \"a,]\", v2]");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == LATE_COMMA);
+  assert(mock.end == 0 && mock.offset == 11);
+  mock = source(L"x \"a,]\" ] ,");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == MISSING_COMMA);
+  assert(mock.end == 0 && mock.offset == 8);
+  mock = source(L"x // ,");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == MISSING_COMMA);
+  assert(mock.end == 0 && mock.offset == 3);
+  mock = source(L"( ) // ,");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == MISPLACED_OPEN);
+  assert(mock.end == 0 && mock.offset == 5);
+  mock = source(L"( )");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == MISPLACED_OPEN);
+  assert(mock.end == 0 && mock.offset == 3);
+  mock = source(L"( /");
   assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
   assert(mock.lexer.result_symbol == MISPLACED_OPEN);
   assert(mock.end == 0 && mock.offset == 3);
@@ -190,6 +301,7 @@ static void a_control_run_stops_at_the_setting_delimiter(void) {
 static void word_lookahead_distinguishes_split_and_isolated_surrogates(void) {
   bool valid[TOKEN_COUNT] = {
     [IDENTIFIER_TEXT] = true,
+    [INVALID_CHARACTER] = true,
     [INVALID_ENCODING] = true
   };
   MockLexer mock = source(L"a\xd83d\xde00/b//");
@@ -204,6 +316,10 @@ static void word_lookahead_distinguishes_split_and_isolated_surrogates(void) {
   assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
   assert(mock.lexer.result_symbol == INVALID_ENCODING);
   assert(mock.end == 1 && mock.offset == 3);
+  mock = source(L"\xdbff\xdfff\xdfff!");
+  assert(tree_sitter_gomod_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(mock.lexer.result_symbol == INVALID_CHARACTER);
+  assert(mock.end == 2 && mock.offset == 3);
 }
 
 int main(void) {
@@ -212,11 +328,14 @@ int main(void) {
   a_final_slash_is_a_path_in_an_argument_slot();
   arrow_lookahead_stops_before_the_target_or_comment();
   leading_arrow_lookahead_never_consumes_the_source_path();
+  source_version_lookahead_stays_out_of_the_next_word();
   a_final_slash_can_supply_a_version_but_two_start_a_comment();
+  comma_lookahead_never_consumes_the_extra_words();
   interval_lookahead_leaves_the_endpoint_and_delimiter_unconsumed();
   empty_setting_value_ends_before_spaces_and_comments();
   comment_lookahead_leaves_both_slashes_for_the_comment();
   numeric_escape_leaves_the_digits_for_the_grammar();
+  a_name_longer_than_every_keyword_remains_one_word();
   a_position_without_words_never_reads_the_rest_of_the_line();
   missing_path_can_only_be_emitted_before_the_argument();
   error_recovery_never_inserts_a_zero_width_token();

@@ -377,6 +377,93 @@ replace "a"=> ../b
           (identifier_text))))))
 
 ==================
+A word that touches an arrow is a version only before another arrow
+==================
+replace a =>x => ./b
+replace a => => b
+replace a =>"x" =>./b
+replace a =>./b =c
+replace a =>./b =
+---
+
+(go_mod
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      new_path: (file_path
+        (identifier
+          (identifier_text)))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      new_path: (module_path
+        (identifier
+          (identifier_text)))
+      new_version: (version
+        (identifier
+          (identifier_text)))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)
+          issue: (syntax_issue
+            (invalid_syntax
+              (invalid_quote)))
+          (identifier_text)
+          issue: (syntax_issue
+            (invalid_syntax
+              (invalid_quote)))))
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_space)))
+      new_path: (file_path
+        (identifier
+          (identifier_text)))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_space)))
+      new_path: (file_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (incomplete_syntax
+          (missing_space)))
+      new_path: (file_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (incomplete_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text))))))))
+
+==================
 Interval punctuation followed by its own delimiter is an endpoint
 :cst
 ==================
@@ -399,6 +486,135 @@ retract [, , ] ]
 0:15 - 0:16           "]"
 
 ==================
+Extra words in an interval leave its delimiters and its upper endpoint in place
+==================
+retract [v1 x ( y, v2]
+retract [v1, v2 x (]
+retract [v1 x] , v2
+retract [v1 "x, y"]
+retract [v1, v2 x // note
+retract [v1 (, v2 /
+---
+
+(go_mod
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        low: (version
+          (identifier
+            (identifier_text)))
+        issue: (syntax_issue
+          (invalid_syntax
+            (unexpected_argument
+              (identifier
+                (identifier_text)))))
+        issue: (syntax_issue
+          (invalid_syntax
+            (unexpected_argument
+              (identifier
+                (identifier_text)))))
+        issue: (syntax_issue
+          (invalid_syntax
+            (unexpected_argument
+              (identifier
+                (identifier_text)))))
+        high: (version
+          (identifier
+            (identifier_text))))))
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        low: (version
+          (identifier
+            (identifier_text)))
+        high: (version
+          (identifier
+            (identifier_text)))
+        issue: (syntax_issue
+          (invalid_syntax
+            (unexpected_argument
+              (identifier
+                (identifier_text)))))
+        issue: (syntax_issue
+          (invalid_syntax
+            (unexpected_argument
+              (identifier
+                (identifier_text))))))))
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        low: (version
+          (identifier
+            (identifier_text)))
+        issue: (syntax_issue
+          (invalid_syntax
+            (missing_comma)))
+        high: (version
+          (identifier
+            (identifier_text))))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))))
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        low: (version
+          (identifier
+            (identifier_text)))
+        issue: (syntax_issue
+          (invalid_syntax
+            (missing_comma)))
+        high: (version
+          (interpreted_string
+            (string_text))))))
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        low: (version
+          (identifier
+            (identifier_text)))
+        high: (version
+          (identifier
+            (identifier_text)))
+        issue: (syntax_issue
+          (invalid_syntax
+            (unexpected_argument
+              (identifier
+                (identifier_text)))))
+        issue: (syntax_issue
+          (invalid_syntax
+            (missing_bracket))))))
+  (comment
+    (comment_text))
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        low: (version
+          (identifier
+            (identifier_text)))
+        issue: (syntax_issue
+          (invalid_syntax
+            (unexpected_argument
+              (identifier
+                (identifier_text)))))
+        high: (version
+          (identifier
+            (identifier_text)))
+        issue: (syntax_issue
+          (incomplete_syntax
+            (missing_bracket))))))
+  issue: (syntax_issue
+    (incomplete_syntax
+      (comment_prefix))))
+
+==================
 Misplaced block openers leave the preceding paths and the next directive intact
 ==================
 exclude a( // note
@@ -406,6 +622,7 @@ replace b (
 replace c => ()
 replace d => e (
 module m
+replace f => ( )
 ---
 
 (go_mod
@@ -462,13 +679,30 @@ module m
   (module_directive
     path: (module_path
       (identifier
-        (identifier_text)))))
+        (identifier_text))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text))))))))
 
 ==================
-A misplaced block opener ends an interval without supplying an endpoint
+A misplaced block opener ends an interval in place of any endpoint or delimiter
 ==================
 retract [( // low
+retract [v1 (
 retract [v1,(
+retract [v1,v2 (
 retract [(,(]
 ---
 
@@ -500,9 +734,117 @@ retract [(,(]
         low: (version
           (identifier
             (identifier_text)))
+        issue: (syntax_issue
+          (invalid_syntax
+            (unexpected_argument
+              (identifier
+                (identifier_text))))))))
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        low: (version
+          (identifier
+            (identifier_text)))
+        high: (version
+          (identifier
+            (identifier_text)))
+        issue: (syntax_issue
+          (invalid_syntax
+            (unexpected_argument
+              (identifier
+                (identifier_text))))))))
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        low: (version
+          (identifier
+            (identifier_text)))
         high: (version
           (identifier
             (identifier_text)))))))
+
+==================
+A bare parenthesis at the start of a retraction is no version
+==================
+retract ( v1
+retract ( ( [v1,v2] x
+retract (
+  ( // note
+  )
+retract )
+retract "("
+retract ( ( /
+---
+
+(go_mod
+  (retract_directive
+    spec: (retract_spec
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      version: (version
+        (identifier
+          (identifier_text)))))
+  (retract_directive
+    spec: (retract_spec
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      interval: (version_interval
+        low: (version
+          (identifier
+            (identifier_text)))
+        high: (version
+          (identifier
+            (identifier_text))))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))))
+  (retract_directive
+    spec: (retract_spec
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text))))))
+    (comment
+      (comment_text)))
+  (retract_directive
+    spec: (retract_spec
+      version: (version
+        (identifier
+          (identifier_text)))))
+  (retract_directive
+    spec: (retract_spec
+      version: (version
+        (interpreted_string
+          (string_text)))))
+  (retract_directive
+    spec: (retract_spec
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      version: (version
+        (identifier
+          (identifier_text))))))
 
 ==================
 A lone equals sign is a version only before another word that starts with one
@@ -532,16 +874,12 @@ replace a =
       issue: (syntax_issue
         (invalid_syntax
           (invalid_arrow)))
-      issue: (syntax_issue
-        (invalid_syntax
-          (unexpected_argument
-            (identifier
-              (identifier_text)))))
-      issue: (syntax_issue
-        (invalid_syntax
-          (unexpected_argument
-            (identifier
-              (identifier_text)))))))
+      new_path: (module_path
+        (identifier
+          (identifier_text)))
+      new_version: (version
+        (identifier
+          (identifier_text)))))
   (replace_directive
     spec: (replace_spec
       old_path: (module_path
@@ -564,6 +902,233 @@ replace a =
       issue: (syntax_issue
         (incomplete_syntax
           (invalid_arrow))))))
+
+==================
+A target keeps its role after an invalid arrow
+==================
+replace a = ./b x
+replace a = b
+replace a = (
+replace a v1 =x b v2
+replace a v1 = =>./b
+replace a v1 =/
+---
+
+(go_mod
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (invalid_arrow)))
+      new_path: (file_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (invalid_arrow)))
+      new_path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_version)))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (invalid_arrow)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (invalid_arrow)))
+      new_path: (module_path
+        (identifier
+          (identifier_text)))
+      new_version: (version
+        (identifier
+          (identifier_text)))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_space)))
+      new_path: (file_path
+        (identifier
+          (identifier_text)))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (invalid_arrow)))))
+  issue: (syntax_issue
+    (incomplete_syntax
+      (comment_prefix))))
+
+==================
+Extra words before an arrow leave the arrow and its target in place
+==================
+replace a v1 x => ./b
+replace a v1 x "=>" => b v2
+replace a v1 ( => ./b
+replace a v1 x // note
+replace a v1 x (
+replace a v1 x
+---
+
+(go_mod
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      new_path: (file_path
+        (identifier
+          (identifier_text)))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (interpreted_string
+              (string_text)))))
+      new_path: (module_path
+        (identifier
+          (identifier_text)))
+      new_version: (version
+        (identifier
+          (identifier_text)))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      new_path: (file_path
+        (identifier
+          (identifier_text)))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_arrow)))))
+  (comment
+    (comment_text))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      issue: (syntax_issue
+        (incomplete_syntax
+          (missing_arrow))))))
 
 ==================
 An invalid arrow after a version covers its whole word
@@ -590,6 +1155,82 @@ replace a v1 =b'c//d
 0:19 - 0:20       comment_text `d`
 
 ==================
+A missing arrow and a missing bracket follow the extra words
+:cst
+==================
+replace a v1 x // c
+retract [v1, v2 x /
+---
+
+0:0  - 1:19   go_mod
+0:0  - 0:15     replace_directive
+0:0  - 0:7        "replace"
+0:8  - 0:15       spec: replace_spec
+0:8  - 0:9          old_path: module_path
+0:8  - 0:9            identifier
+0:8  - 0:9              identifier_text `a`
+0:10 - 0:12         old_version: version
+0:10 - 0:12           identifier
+0:10 - 0:12             identifier_text `v1`
+0:13 - 0:14         issue: syntax_issue
+0:13 - 0:14           invalid_syntax
+0:13 - 0:14             unexpected_argument
+0:13 - 0:14               identifier
+0:13 - 0:14                 identifier_text `x`
+0:15 - 0:15         issue: syntax_issue
+0:15 - 0:15           invalid_syntax
+0:15 - 0:15             missing_arrow
+0:15 - 0:19     comment
+0:15 - 0:17       "//"
+0:17 - 0:19       comment_text ` c`
+1:0  - 1:18     retract_directive
+1:0  - 1:7        "retract"
+1:8  - 1:18       spec: retract_spec
+1:8  - 1:18         interval: version_interval
+1:8  - 1:9            "["
+1:9  - 1:11           low: version
+1:9  - 1:11             identifier
+1:9  - 1:11               identifier_text `v1`
+1:11 - 1:12           ","
+1:13 - 1:15           high: version
+1:13 - 1:15             identifier
+1:13 - 1:15               identifier_text `v2`
+1:16 - 1:17           issue: syntax_issue
+1:16 - 1:17             invalid_syntax
+1:16 - 1:17               unexpected_argument
+1:16 - 1:17                 identifier
+1:16 - 1:17                   identifier_text `x`
+1:18 - 1:18           issue: syntax_issue
+1:18 - 1:18             incomplete_syntax
+1:18 - 1:18               missing_bracket
+1:18 - 1:19     issue: syntax_issue
+1:18 - 1:19       incomplete_syntax
+1:18 - 1:19         comment_prefix `/`
+
+==================
+A missing comma is invalid even where the bracket can still follow
+==================
+retract [v1 x
+---
+
+(go_mod
+  (retract_directive
+    spec: (retract_spec
+      interval: (version_interval
+        low: (version
+          (identifier
+            (identifier_text)))
+        issue: (syntax_issue
+          (invalid_syntax
+            (missing_comma)))
+        high: (version
+          (identifier
+            (identifier_text)))
+        issue: (syntax_issue
+          (incomplete_syntax
+            (missing_bracket)))))))
+
+==================
 Invalid characters between two arrows still spell the source version
 :cst
 ==================
@@ -613,6 +1254,46 @@ replace => /*x => ./b
 0:18 - 0:21         new_path: file_path
 0:18 - 0:21           identifier
 0:18 - 0:21             identifier_text `./b`
+
+==================
+A pair of parentheses at EOF can still supply the source version
+==================
+replace a ( )
+replace a ( )
+---
+
+(go_mod
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))))
+  (replace_directive
+    spec: (replace_spec
+      old_path: (module_path
+        (identifier
+          (identifier_text)))
+      old_version: (version
+        (identifier
+          (identifier_text)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_argument
+            (identifier
+              (identifier_text)))))
+      issue: (syntax_issue
+        (incomplete_syntax
+          (missing_arrow))))))
 
 ==================
 A parenthesis before a final slash cannot supply an arrow
