@@ -3,7 +3,7 @@
   "grammars": [
     {
       "name": "gomod",
-      "title": "Go Modules",
+      "title": "gomod",
       "scope": "source.gomod",
       "path": ".",
       "file-types": ["go.mod"],
