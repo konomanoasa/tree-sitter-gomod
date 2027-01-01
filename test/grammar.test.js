@@ -46,6 +46,9 @@ test("Numeric escapes distinguish a completable prefix from an impossible digit 
     ["\\U0010", "incomplete_syntax"],
     ["\\18", "invalid_syntax", "\\1"],
     ["\\xg", "invalid_syntax", "\\x"],
+    ["\\x:", "invalid_syntax", "\\x"],
+    ["\\x@", "invalid_syntax", "\\x"],
+    ["\\x`", "invalid_syntax", "\\x"],
     ["\\40", "invalid_syntax"],
     ["\\400", "invalid_syntax"],
     ["\\777", "invalid_syntax"],
@@ -158,12 +161,27 @@ test("Only a drive letter, a separator or a complete dot name denotes a director
   }
 });
 
+test("Each punctuation mark is a word of its own without blanks around it", () => {
+  const parser = createParser();
+  for (const mark of ["(", ")", "[", "]", "{", "}", ","]) {
+    const source = `module a${mark}b`;
+    const root = parser.parse(source).rootNode;
+    assert.equal(root.hasError, false, source);
+    assert.deepEqual(
+      root.descendantsOfType("identifier").map((node) => node.text),
+      ["a", mark, "b"],
+      source,
+    );
+  }
+});
+
 test("A word grows into a name only from its prefix at the end of the file", () => {
   const parser = createParser();
   for (const [source, reason, outcome] of [
     ["modul", "unknown_directive", "incomplete_syntax"],
     ["modul\n", "unknown_directive", "invalid_syntax"],
     ["modulx", "unknown_directive", "invalid_syntax"],
+    ["\u016dodul", "unknown_directive", "invalid_syntax"],
     ["toolchain go", "invalid_toolchain_name", "incomplete_syntax"],
     ["toolchain go\n", "invalid_toolchain_name", "invalid_syntax"],
     ["toolchain gox", "invalid_toolchain_name", "invalid_syntax"],
@@ -189,8 +207,11 @@ test("A slash at the end of the file joins an argument but no other word", () =>
     "go 1.27/",
     "go 1.27rc/",
     "go x/",
+    "go go1.27/",
     "toolchain go/",
     "toolchain default/",
+    "toolchain \0/",
+    "toolchain go1\ud800/",
     "replace a v =/",
     "replace a v x/",
   ]) {
@@ -207,11 +228,14 @@ test("A slash at the end of the file joins an argument but no other word", () =>
     ["module m/", "m/"],
     ["require a/", "a/"],
     ["retract [v/", "v/"],
+    ["replace a /", "/"],
     ["replace a =/", "=/"],
     ["replace a => b/", "b/"],
     ["toolchain go1.27/", "go1.27/"],
+    ["toolchain go1.\ud800/", "/"],
     ["godebug a/", "a/"],
     ["godebug a=b/", "b/"],
+    ['godebug a="/', '"/'],
   ]) {
     const root = parser.parse(source).rootNode;
     assert.equal(root.descendantsOfType("comment_prefix").length, 0, source);

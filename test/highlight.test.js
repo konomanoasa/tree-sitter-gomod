@@ -8,23 +8,6 @@ import { createTreeSitter } from "../scripts/tree-sitter.js";
 
 import { checkEdits, createParser } from "./support/parser.js";
 
-test("Comments, paths and escapes keep their captures next to a missing quote", () => {
-  const segments = [
-    ["comment", "// note"],
-    ["", "\n"],
-    ["keyword.directive", "module"],
-    ["", " "],
-    ["punctuation.delimiter", '"'],
-    ["string", "abc"],
-    ["string.escape", "\\x61"],
-    ["", "\n"],
-    ["keyword.directive", "module"],
-    ["", " "],
-    ["module", "module"],
-  ];
-  checkColors(segments);
-});
-
 function checkColors(segments, ...editedRoots) {
   const input = segments.map(([, text]) => text).join("");
   const query = new Parser.Query(Gomod, Gomod.HIGHLIGHTS_QUERY);
@@ -43,6 +26,23 @@ function checkColors(segments, ...editedRoots) {
     assert.deepEqual(actual, expected, input);
   }
 }
+
+test("Comments, paths and escapes keep their captures next to a missing quote", () => {
+  const segments = [
+    ["comment", "// note"],
+    ["", "\n"],
+    ["keyword.directive", "module"],
+    ["", " "],
+    ["punctuation.delimiter", '"'],
+    ["module", "abc"],
+    ["string.escape", "\\x61"],
+    ["", "\n"],
+    ["keyword.directive", "module"],
+    ["", " "],
+    ["module", "module"],
+  ];
+  checkColors(segments);
+});
 
 test("The same spelling can be a keyword, package, directory, setting or version", () => {
   checkColors([
@@ -103,6 +103,35 @@ test("The same spelling can be a keyword, package, directory, setting or version
     ["punctuation.delimiter", ","],
     ["string.special", "v2"],
     ["punctuation.bracket", "]"],
+  ]);
+});
+
+test("A quoted path or version has the color of a bare one", () => {
+  const quoted = (name, text) => [
+    ["punctuation.delimiter", '"'],
+    [name, text],
+    ["punctuation.delimiter", '"'],
+  ];
+  checkColors([
+    ["keyword.directive", "tool"],
+    ["", " "],
+    ...quoted("module", "a"),
+    ["", "\n"],
+    ["keyword.directive", "ignore"],
+    ["", " "],
+    ...quoted("string.special.path", "b"),
+    ["", "\n"],
+    ["keyword.directive", "replace"],
+    ["", " "],
+    ...quoted("module", "c"),
+    ...quoted("string.special", "v1"),
+    ["operator", "=>"],
+    ["", " "],
+    ...quoted("string.special.path", "./d"),
+    ["", "\n"],
+    ["keyword.directive", "go"],
+    ["", " "],
+    ...quoted("string", "1.27"),
   ]);
 });
 

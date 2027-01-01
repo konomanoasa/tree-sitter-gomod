@@ -5,15 +5,15 @@ import { createParser, parseUtf8 } from "./support/parser.js";
 test("A surrogate pair split across buffers keeps one word, setting or text leaf", () => {
   const parser = createParser();
   for (const [source, type, text] of [
-    ["module aaaaaa😀b", "identifier_text", "aaaaaa😀b"],
-    ["module 😀/x// note", "identifier_text", "😀/x"],
+    ["module aaaaaa\u{105b9}b", "identifier_text", "aaaaaa\u{105b9}b"],
+    ["module \u{105bb}/x// note", "identifier_text", "\u{105bb}/x"],
     ["toolchain go1.a😀b", "toolchain_name", "go1.a😀b"],
     ["godebug a😀b=x", "godebug_key", "a😀b"],
     ["godebug a=aaa😀b", "godebug_value", "aaa😀b"],
     ['module "a😀b"', "string_text", "a😀b"],
     ["//aaaa😀b", "comment_text", "aaaa😀b"],
   ]) {
-    const bufferSize = source.indexOf("😀") + 2;
+    const bufferSize = source.search(/[\ud800-\udbff]/) + 2;
     const root = parser.parse(source, null, { bufferSize }).rootNode;
     assert.equal(root.hasError, false, source);
     assert.equal(root.descendantsOfType("syntax_issue").length, 0, source);
@@ -28,9 +28,9 @@ test("A surrogate pair split across buffers keeps one word, setting or text leaf
 test("Decoding errors stop before a valid pair and remain distinct from nonprinting characters", () => {
   const parser = createParser();
   for (const [source, type] of [
-    ["module a\udc00\ud800😀b", "identifier_text"],
-    ['module "a\udc00\ud800😀b"', "string_text"],
-    ["//a\udc00\ud800😀b", "comment_text"],
+    ["module a\udc00\udc00\ud800😀b", "identifier_text"],
+    ['module "a\udc00\udc00\ud800😀b"', "string_text"],
+    ["//a\udc00\udc00\ud800😀b", "comment_text"],
   ]) {
     const bufferSize = source.indexOf("😀") + 2;
     const root = parser.parse(source, null, { bufferSize }).rootNode;
@@ -42,7 +42,7 @@ test("Decoding errors stop before a valid pair and remain distinct from nonprint
           node.firstNamedChild?.firstNamedChild?.type,
           node.text,
         ]),
-      [["invalid_encoding", "\udc00\ud800"]],
+      [["invalid_encoding", "\udc00\udc00\ud800"]],
       source,
     );
     assert.deepEqual(
@@ -51,15 +51,19 @@ test("Decoding errors stop before a valid pair and remain distinct from nonprint
       source,
     );
   }
-  const source = "module a\u0001\u007f\u{f0000}😀b";
-  const root = parser.parse(source, null, { bufferSize: 12 }).rootNode;
+  const source = "module !~\ud800\ue000\u0001\u007f\u{f0000}😀b";
+  const root = parser.parse(source, null, { bufferSize: 15 }).rootNode;
+  assert.deepEqual(
+    root.descendantsOfType("invalid_encoding").map((node) => node.text),
+    ["\ud800"],
+  );
   assert.deepEqual(
     root.descendantsOfType("invalid_character").map((node) => node.text),
-    ["\u0001\u007f\u{f0000}"],
+    ["\ue000\u0001\u007f\u{f0000}"],
   );
   assert.deepEqual(
     root.descendantsOfType("identifier_text").map((node) => node.text),
-    ["a", "😀b"],
+    ["!~", "😀b"],
   );
 });
 
